@@ -333,8 +333,6 @@ This is an **educational practice project**. It is **not affiliated with** the P
 
 AI student passionate about Agentic AI, LangGraph and building real-world AI systems.
 
-[![GitHub](https://img.shields.io/badge/GitHub-Follow-181717?style=for-the-badge&logo=github)](https://github.com/YOUR-USERNAME)
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-Connect-0A66C2?style=for-the-badge&logo=linkedin)](https://www.linkedin.com/in/YOUR-PROFILE)
 
 </div>
 
