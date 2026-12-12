@@ -1,4 +1,5 @@
 import base64
+import logging
 import os
 import uuid
 from datetime import date
@@ -7,10 +8,12 @@ import streamlit as st
 from langchain_core.messages import HumanMessage
 
 import db
+from enclosure_catalog import ENCLOSURES
 from graph import build_graph
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MATCH_DAY = date(2027, 3, 5)
+LOGGER = logging.getLogger(__name__)
 
 st.set_page_config(page_title="PSL 12 Ticket Booking", page_icon="🏏", layout="wide")
 
@@ -99,6 +102,7 @@ CSS = """
   background: #e3f6ec; color: #11774a; white-space: nowrap; }
 .ecard.fast .badge { background: #fdeccf; color: #b4630a; }
 .ecard.sold .badge { background: #fbe0dd; color: #a8281c; }
+.ecard.unavailable .badge { background: #edf0ee; color: #53645d; }
 
 /* ---------- how it works ---------- */
 .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
@@ -176,6 +180,7 @@ def get_avail():
     try:
         return db.get_availability()
     except Exception:
+        LOGGER.exception("Could not load live enclosure availability")
         return []
 
 
@@ -183,21 +188,46 @@ def enclosure_card(e):
     classes, badge = "ecard", "AVAILABLE"
     if e["is_premium"]:
         classes += " premium"
-    if e["available"] == 0:
-        classes, badge = classes + " sold", "SOLD OUT"
-    elif e["available"] <= e["total"] * 0.15:
-        classes, badge = classes + " fast", "SELLING FAST"
-    pct = round(e["available"] / e["total"] * 100)
+    if e.get("available") is None or e.get("total") is None:
+        classes += " unavailable"
+        badge = "LIVE DATA UNAVAILABLE"
+        availability = (
+            f'Seats {e["start_id"]}-{e["end_id"]} · live status unavailable'
+        )
+        bar = ""
+    else:
+        if e["available"] == 0:
+            classes, badge = classes + " sold", "SOLD OUT"
+        elif e["available"] <= e["total"] * 0.15:
+            classes, badge = classes + " fast", "SELLING FAST"
+        pct = round(e["available"] / e["total"] * 100)
+        availability = (
+            f'{e["available"]} / {e["total"]} left · '
+            f'IDs {e["start_id"]}-{e["end_id"]}'
+        )
+        bar = f'<div class="bar"><div style="width:{pct}%"></div></div>'
     tag = '<div class="tag">⭐ PREMIUM</div>' if e["is_premium"] else ""
     return (
         f'<div class="{classes}">{tag}'
         f'<div class="etop"><h4>{e["name"]}</h4>'
         f'<div class="price">PKR {e["price"]} <small>/ seat</small></div></div>'
-        f'<div class="bar"><div style="width:{pct}%"></div></div>'
-        f'<div class="meta"><span>{e["available"]} / {e["total"]} left · '
-        f'IDs {e["start_id"]}-{e["end_id"]}</span>'
+        f'{bar}'
+        f'<div class="meta"><span>{availability}</span>'
         f'<span class="badge">{badge}</span></div></div>'
     )
+
+
+def catalog_cards():
+    return [
+        {
+            "name": name,
+            "price": price,
+            "start_id": start_id,
+            "end_id": end_id,
+            "is_premium": is_premium,
+        }
+        for name, price, start_id, end_id, is_premium in ENCLOSURES
+    ]
 
 
 def render_message(i, m):
@@ -299,7 +329,15 @@ with right:
     if avail:
         st.markdown("".join(enclosure_card(e) for e in avail), unsafe_allow_html=True)
     else:
-        st.caption("Couldn't load availability right now.")
+        st.warning(
+            "Live seat availability couldn't be loaded. Showing enclosure "
+            "prices and seat ranges only; live counts and booking require a "
+            "working database."
+        )
+        st.markdown(
+            "".join(enclosure_card(e) for e in catalog_cards()),
+            unsafe_allow_html=True,
+        )
 
 with left:
     st.markdown('<div class="section-title">💬 Ticket assistant</div>',
