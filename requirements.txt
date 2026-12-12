@@ -1,0 +1,8 @@
+streamlit
+langgraph
+langchain
+langchain-groq
+psycopg2-binary
+python-dotenv
+pillow
+qrcode[pil]
